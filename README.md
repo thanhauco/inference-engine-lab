@@ -32,41 +32,39 @@ The core techniques that make that possible:
 
 ## Architecture
 
-```mermaid
-flowchart TB
-  U[User] --> GW
-  subgraph Gateway
-    GW[OpenAI Compatible API]
-    RT[Model Router]
-    LB[Load Balancer]
-  end
-  GW --> RT --> LB
-  LB --> VLLM
-  LB --> SGLANG
-  LB --> LLAMACPP
-  LB --> TRT
-  LB --> MOCK
-  subgraph Engines
-    VLLM[vLLM]
-    SGLANG[SGLang]
-    LLAMACPP[llama.cpp]
-    TRT[TensorRT-LLM]
-    MOCK[Mock Engine - no GPU]
-  end
-  VLLM --> M[Llama3 / Qwen / Mistral]
-  SGLANG --> M
-  LLAMACPP --> M
-  TRT --> M
-  MOCK --> M
-  VLLM --> OTEL[OpenTelemetry]
-  SGLANG --> OTEL
-  LLAMACPP --> OTEL
-  TRT --> OTEL
-  MOCK --> OTEL
-  GW --> OTEL
-  OTEL --> PROM[Prometheus]
-  PROM --> GRAFANA[Grafana]
+```text
+                                    ┌──────────┐
+                                    │   User   │
+                                    └────┬─────┘
+                                         │  HTTP (OpenAI schema)
+                                         ▼
+        ┌────────────────────────────────────────────────────────────┐
+        │                          GATEWAY                            │
+        │  OpenAI-compatible API  ──▶  Model Router  ──▶  Load Balancer│
+        └───────────────────────────────────┬────────────────────────┘
+                                             │
+        ┌──────────────┬───────────────┬─────┼───────────┬───────────────┐
+        ▼              ▼               ▼     ▼           ▼               ▼
+   ┌─────────┐    ┌─────────┐    ┌─────────┐ │     ┌──────────┐   ┌────────────┐
+   │  MOCK   │    │  vLLM   │    │ SGLang  │ │     │llama.cpp │   │TensorRT-LLM│
+   │(no GPU) │    │ (GPU)   │    │ (GPU)   │ │     │(CPU/GPU) │   │   (GPU)    │
+   └────┬────┘    └────┬────┘    └────┬────┘ │     └────┬─────┘   └─────┬──────┘
+        └──────────────┴──────────────┴──────┴──────────┴───────────────┘
+                                         │
+                                         ▼
+                        ┌──────────────────────────────┐
+                        │  Model: Llama3 / Qwen / Mistral│
+                        └──────────────────────────────┘
+
+   every box above emits metrics + traces
+        │
+        ▼
+   OpenTelemetry ──▶ Prometheus ──▶ Grafana
 ```
+
+> A richer, annotated set of ASCII diagrams (request lifecycle, PagedAttention,
+> continuous batching, prefix caching, speculative decoding, GPU memory hierarchy,
+> control plane) lives in [`architecture.md`](architecture.md).
 
 ---
 

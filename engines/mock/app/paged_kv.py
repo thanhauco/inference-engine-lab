@@ -99,13 +99,29 @@ class PagedKVCache:
         table.block_ids.extend(block_ids)
         table.num_tokens += num_tokens
 
+    def pin(self, block_id: int) -> None:
+        """Pin a block on behalf of the prefix cache so a request's ``free`` does
+        not return it to the pool while the cache still references it."""
+        self._ref[block_id] = self._ref.get(block_id, 0) + 1
+
+    def unpin(self, block_id: int) -> None:
+        """Release a prefix-cache pin; return the block to the pool if unreferenced."""
+        rc = self._ref.get(block_id, 0) - 1
+        if rc <= 0:
+            self._ref.pop(block_id, None)
+            if block_id not in self._free:
+                self._free.append(block_id)
+        else:
+            self._ref[block_id] = rc
+
     def free(self, table: BlockTable) -> None:
         """Release a sequence's blocks, returning unshared ones to the pool."""
         for bid in table.block_ids:
             rc = self._ref.get(bid, 0) - 1
             if rc <= 0:
                 self._ref.pop(bid, None)
-                self._free.append(bid)
+                if bid not in self._free:
+                    self._free.append(bid)
             else:
                 self._ref[bid] = rc
         table.block_ids = []

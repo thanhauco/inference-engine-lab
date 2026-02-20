@@ -66,18 +66,25 @@ class PrefixCache:
     def insert(self, token_ids: list[int], table: BlockTable) -> None:
         """Record a computed prompt so later requests can reuse its prefix blocks.
 
-        We map the sequence's physical blocks onto trie nodes at block granularity:
-        each block covers ``block_size`` tokens of the prompt.
+        Only *full* blocks are cached. Reuse is therefore always whole-block and
+        read-only: a divergent suffix starts a fresh block (the mock analogue of
+        copy-on-write), so a shared prefix block is never written into. Cached
+        blocks are *pinned* in the KV pool so the producing request's ``free`` does
+        not return them to the free list while the cache still references them.
         """
         node = self._root
         bsize = self._kv.block_size
+        num_full_blocks = len(token_ids) // bsize  # ignore the trailing partial block
         for i, tok in enumerate(token_ids):
             node = node.children.setdefault(tok, _Node(token=tok))
             block_index = i // bsize
-            if block_index < len(table.block_ids):
-                bid = table.block_ids[block_index]
-                # Attach the block to the node boundary (once per block).
-                if i % bsize == 0 and bid not in node.block_ids:
-                    node.block_ids.append(bid)
-                    node.num_tokens += min(bsize, len(token_ids) - i)
+            # Credit a block at its LAST token: reaching this node during lookup means
+            # every token of the block matched, so the block is genuinely reusable.
+            if (i % bsize == bsize - 1) and block_index < num_full_blocks:
+                if block_index < len(table.block_ids):
+                    bid = table.block_ids[block_index]
+                    if bid not in node.block_ids:
+                        node.block_ids.append(bid)
+                        node.num_tokens += bsize
+                        self._kv.pin(bid)
         node.is_end = True

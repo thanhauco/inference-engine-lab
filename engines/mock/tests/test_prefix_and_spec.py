@@ -24,6 +24,41 @@ def test_prefix_lookup_hit_and_miss():
     assert cache.misses == 1
 
 
+def test_prefix_only_credits_full_matching_blocks():
+    # Two prompts that diverge inside the first block must NOT share that block.
+    kv = PagedKVCache(num_blocks=16, block_size=4)
+    cache = PrefixCache(kv)
+
+    a = list(range(8))  # [0,1,2,3, 4,5,6,7]
+    ta = kv.new_table()
+    kv.append_tokens(ta, len(a))
+    cache.insert(a, ta)
+
+    # Shares only the first token, then diverges within block 0 -> no full block match.
+    b = [0, 99, 98, 97, 96]
+    assert cache.lookup(b).num_tokens == 0
+
+
+def test_pinned_prefix_survives_request_free():
+    # Regression: cached blocks are pinned, so the producing request's free() must
+    # not return them to the pool, and used-block count must never go negative.
+    kv = PagedKVCache(num_blocks=16, block_size=4)
+    cache = PrefixCache(kv)
+
+    prompt = list(range(8))  # 2 full blocks
+    table = kv.new_table()
+    kv.append_tokens(table, len(prompt))
+    cache.insert(prompt, table)
+    used_after_insert = kv.used_blocks
+
+    kv.free(table)  # request finishes
+    assert kv.used_blocks >= 0
+    # Pinned prefix blocks remain held by the cache.
+    assert kv.used_blocks == used_after_insert
+    # And they are still reusable by a later request.
+    assert cache.lookup(prompt).num_tokens == 8
+
+
 def test_speculative_speedup_increases_with_acceptance():
     low = SpeculativeDecoder(draft_len=4, acceptance=0.1, seed=1)
     high = SpeculativeDecoder(draft_len=4, acceptance=0.95, seed=1)

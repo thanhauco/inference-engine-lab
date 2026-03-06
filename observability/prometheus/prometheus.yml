@@ -1,0 +1,32 @@
+global:
+  scrape_interval: 5s
+  evaluation_interval: 5s
+
+scrape_configs:
+  - job_name: gateway
+    static_configs:
+      - targets: ["gateway:8000"]
+        labels:
+          component: gateway
+
+  - job_name: mock-engine
+    static_configs:
+      - targets: ["mock-engine:9000"]
+        labels:
+          component: engine
+          engine: mock
+
+  # Real engines expose /metrics on the same path; add targets per profile.
+  - job_name: vllm
+    static_configs:
+      - targets: ["vllm:8000"]
+        labels:
+          component: engine
+          engine: vllm
+    metrics_path: /metrics
+
+  - job_name: otel-collector
+    static_configs:
+      - targets: ["otel-collector:8889"]
+        labels:
+          component: otel

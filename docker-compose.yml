@@ -1,0 +1,151 @@
+# Inference Engine Laboratory — local stack.
+#
+#   docker compose up --build                 # mock engine + gateway + observability (no GPU)
+#   docker compose --profile vllm up          # add the vLLM engine (NVIDIA GPU)
+#   docker compose --profile sglang up        # add SGLang (NVIDIA GPU)
+#   docker compose --profile llamacpp up      # add llama.cpp (CPU/GPU)
+#   docker compose --profile tensorrtllm up   # add TensorRT-LLM (NVIDIA GPU)
+#
+# All engines expose the same OpenAI-compatible API, so the gateway/benchmarks/UIs
+# work unchanged. The gateway routing table is configured via the ENGINES env var.
+
+services:
+  # ---- core (always on) ---------------------------------------------------
+  mock-engine:
+    build: ./engines/mock
+    environment:
+      MOCK_MODEL_NAME: mock-llama3
+      ENGINE_NAME: mock
+      MAX_BATCH: "16"
+      ENABLE_PREFIX_CACHE: "1"
+    ports:
+      - "9000:9000"
+
+  gateway:
+    build: ./gateways/openai-compatible
+    depends_on:
+      - mock-engine
+    environment:
+      # model name -> list of engine replica URLs
+      ENGINES: '{"mock-llama3":["http://mock-engine:9000"]}'
+      DEFAULT_MODEL: mock-llama3
+      LB_STRATEGY: least_loaded
+    ports:
+      - "8000:8000"
+
+  # ---- observability ------------------------------------------------------
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    volumes:
+      - ./observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "9090:9090"
+
+  grafana:
+    image: grafana/grafana:11.4.0
+    depends_on:
+      - prometheus
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+    ports:
+      - "3000:3000"
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.116.1
+    command: ["--config=/etc/otel/collector.yaml"]
+    volumes:
+      - ./observability/open-telemetry/collector.yaml:/etc/otel/collector.yaml:ro
+    ports:
+      - "4317:4317"   # OTLP gRPC
+      - "4318:4318"   # OTLP HTTP
+      - "8889:8889"   # Prometheus exporter
+
+  # ---- frontends ----------------------------------------------------------
+  chat-ui:
+    build: ./apps/chat-ui
+    depends_on:
+      - gateway
+    environment:
+      GATEWAY_URL: http://gateway:8000
+    ports:
+      - "8080:8080"
+
+  benchmark-ui:
+    build: ./apps/benchmark-ui
+    depends_on:
+      - gateway
+    environment:
+      GATEWAY_URL: http://gateway:8000
+    ports:
+      - "8081:8081"
+
+  admin-console:
+    build: ./apps/admin-console
+    depends_on:
+      - gateway
+      - mock-engine
+    environment:
+      GATEWAY_URL: http://gateway:8000
+      ENGINE_URL: http://mock-engine:9000
+    ports:
+      - "8082:8082"
+
+  # ---- real engines (opt-in via profiles) ---------------------------------
+  vllm:
+    build: ./engines/vllm
+    profiles: ["vllm"]
+    environment:
+      MODEL_ID: ${MODEL_ID:-meta-llama/Meta-Llama-3-8B-Instruct}
+    ports:
+      - "8001:8000"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: ["gpu"]
+
+  sglang:
+    build: ./engines/sglang
+    profiles: ["sglang"]
+    environment:
+      MODEL_ID: ${MODEL_ID:-meta-llama/Meta-Llama-3-8B-Instruct}
+    ports:
+      - "8002:8000"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: ["gpu"]
+
+  llamacpp:
+    build: ./engines/llamacpp
+    profiles: ["llamacpp"]
+    environment:
+      MODEL_PATH: ${MODEL_PATH:-/models/model.gguf}
+    volumes:
+      - ./models:/models
+    ports:
+      - "8003:8000"
+
+  tensorrtllm:
+    build: ./engines/tensorrt-llm
+    profiles: ["tensorrtllm"]
+    environment:
+      MODEL_ID: ${MODEL_ID:-meta-llama/Meta-Llama-3-8B-Instruct}
+    ports:
+      - "8004:8000"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: ["gpu"]

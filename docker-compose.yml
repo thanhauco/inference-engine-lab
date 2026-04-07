@@ -75,7 +75,9 @@ services:
       - "8080:8080"
 
   benchmark-ui:
-    build: ./apps/benchmark-ui
+    build:
+      context: .
+      dockerfile: apps/benchmark-ui/Dockerfile
     depends_on:
       - gateway
     environment:

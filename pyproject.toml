@@ -4,6 +4,7 @@ testpaths = [
     "engines/mock/tests",
     "gateways/openai-compatible/tests",
     "benchmarks/tests",
+    "services/tests",
 ]
 pythonpath = ["."]
 

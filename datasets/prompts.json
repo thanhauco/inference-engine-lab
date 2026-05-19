@@ -1,0 +1,28 @@
+{
+  "description": "Shared prompt sets for fair, repeatable engine comparison. Use the same set across vLLM/SGLang/llama.cpp/TensorRT-LLM/mock so benchmarks are apples-to-apples.",
+  "system_prompt": "You are a meticulous senior AI infrastructure engineer. You explain inference internals precisely, citing KV cache, continuous batching, PagedAttention, prefix caching, and speculative decoding where relevant.",
+  "single_turn": [
+    "Explain PagedAttention in two sentences.",
+    "What problem does continuous batching solve?",
+    "When is speculative decoding worth the added complexity?",
+    "Why does prefix caching help multi-turn chat?",
+    "Compare FP8 and INT4 quantization for serving.",
+    "What is the difference between TTFT and TPOT?",
+    "How does a KV cache grow during decoding?",
+    "Why is HBM the scarce resource in LLM serving?"
+  ],
+  "multi_turn": [
+    [
+      "I'm designing a chat product with a long shared system prompt.",
+      "Which engine techniques reduce the cost of that shared prefix?",
+      "How would I measure the speedup?"
+    ],
+    [
+      "We need structured JSON output from the model.",
+      "Which engine is best suited and why?"
+    ]
+  ],
+  "long_context": [
+    "Summarize the following design doc in 5 bullet points: <PASTE LONG DOC HERE>"
+  ]
+}

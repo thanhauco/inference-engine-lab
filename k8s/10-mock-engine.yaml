@@ -1,0 +1,42 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mock-engine
+  namespace: inference-lab
+  labels: { app: mock-engine }
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: mock-engine }
+  template:
+    metadata:
+      labels: { app: mock-engine }
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9000"
+    spec:
+      containers:
+        - name: mock-engine
+          image: ghcr.io/your-org/inference-lab-mock:latest  # build & push from engines/mock
+          ports:
+            - containerPort: 9000
+          env:
+            - { name: MOCK_MODEL_NAME, value: "mock-llama3" }
+            - { name: MAX_BATCH, value: "16" }
+            - { name: ENABLE_PREFIX_CACHE, value: "1" }
+          readinessProbe:
+            httpGet: { path: /health, port: 9000 }
+            initialDelaySeconds: 3
+          resources:
+            requests: { cpu: "250m", memory: "256Mi" }
+            limits: { cpu: "1", memory: "512Mi" }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mock-engine
+  namespace: inference-lab
+spec:
+  selector: { app: mock-engine }
+  ports:
+    - { port: 9000, targetPort: 9000 }

@@ -9,6 +9,26 @@ learn KV cache, continuous batching, and prefix caching without hardware.
 
 ---
 
+## Current status
+
+The no-GPU path is fully runnable and tested (`pytest -q` → all green; `docker compose up` brings up
+mock engine + gateway + observability + UIs).
+
+| Area | State |
+|---|---|
+| Mock engine (paged KV, scheduler, prefix cache, speculative, OpenAI API) | ✅ implemented + tested |
+| Gateway (OpenAI API, model router, load balancer) | ✅ implemented + tested |
+| Benchmarks (latency, throughput, prefix-cache, speculative) | ✅ implemented + tested |
+| Observability (Prometheus, Grafana dashboard, OTel collector) | ✅ implemented |
+| docker-compose + bootstrap scripts | ✅ implemented |
+| Apps (chat-ui, benchmark-ui, admin-console) | ✅ implemented |
+| Real engines (vLLM, SGLang, llama.cpp, TensorRT-LLM) | ✅ Dockerfiles + docs (need GPU to run) |
+| Control-plane services (rate limiter, prompt/semantic cache, token accounting) | ✅ implemented + tested; rest roadmapped |
+| Concept deep-dives (`docs/`) + datasets | ✅ implemented |
+| k8s manifests + Terraform (AKS + optional GPU pool) | ✅ templates implemented |
+
+---
+
 ## Legend
 
 | Symbol | Meaning |
